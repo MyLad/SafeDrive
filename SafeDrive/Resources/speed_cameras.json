@@ -1,0 +1,10 @@
+[
+  {
+    "id": "sample-1",
+    "latitude": 52.3676,
+    "longitude": 4.9041,
+    "speedLimit": 50,
+    "type": "fixed",
+    "direction": null
+  }
+]

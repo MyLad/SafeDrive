@@ -1,0 +1,80 @@
+name: Build iOS App
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:  # Manual trigger
+
+jobs:
+  build:
+    runs-on: macos-14
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+
+    - name: Setup Xcode
+      uses: maxim-lobanov/setup-xcode@v1
+      with:
+        xcode-version: '15.2'
+
+    - name: Install XcodeGen
+      run: brew install xcodegen
+
+    - name: Generate Xcode Project
+      run: xcodegen generate
+
+    - name: Show generated project
+      run: ls -la && cat SafeDrive.xcodeproj/project.pbxproj | head -100
+
+    - name: Resolve Package Dependencies
+      run: |
+        xcodebuild -resolvePackageDependencies \
+          -project SafeDrive.xcodeproj \
+          -scheme SafeDrive
+
+    - name: Build for Device (unsigned)
+      run: |
+        xcodebuild build \
+          -project SafeDrive.xcodeproj \
+          -scheme SafeDrive \
+          -configuration Release \
+          -destination 'generic/platform=iOS' \
+          -derivedDataPath build \
+          CODE_SIGNING_ALLOWED=NO \
+          CODE_SIGNING_REQUIRED=NO \
+          CODE_SIGN_IDENTITY="" \
+          | xcpretty || true
+
+    - name: Create IPA
+      run: |
+        mkdir -p Payload
+        cp -r build/Build/Products/Release-iphoneos/SafeDrive.app Payload/
+        zip -r SafeDrive-unsigned.ipa Payload
+        rm -rf Payload
+
+    - name: Upload IPA
+      uses: actions/upload-artifact@v4
+      with:
+        name: SafeDrive-unsigned
+        path: SafeDrive-unsigned.ipa
+        retention-days: 30
+
+    - name: Build for Simulator
+      run: |
+        xcodebuild build \
+          -project SafeDrive.xcodeproj \
+          -scheme SafeDrive \
+          -configuration Debug \
+          -destination 'platform=iOS Simulator,name=iPhone 15' \
+          -derivedDataPath build-sim \
+          | xcpretty || true
+
+    - name: Upload Simulator Build
+      uses: actions/upload-artifact@v4
+      with:
+        name: SafeDrive-Simulator
+        path: build-sim/Build/Products/Debug-iphonesimulator/SafeDrive.app
+        retention-days: 30
