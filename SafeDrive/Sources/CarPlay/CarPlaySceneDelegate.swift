@@ -1,6 +1,6 @@
 import CarPlay
 import MapLibre
-import MapLibreNavigation
+import UIKit
 
 class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
 
@@ -8,8 +8,6 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
     private var carWindow: CPWindow?
     private var mapTemplate: CPMapTemplate?
     private var carPlayMapViewController: CarPlayMapViewController?
-
-    // MARK: - CPTemplateApplicationSceneDelegate
 
     func templateApplicationScene(
         _ templateApplicationScene: CPTemplateApplicationScene,
@@ -19,18 +17,14 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
         self.interfaceController = interfaceController
         self.carWindow = window
 
-        // Create the map view controller for CarPlay
         let mapVC = CarPlayMapViewController()
         self.carPlayMapViewController = mapVC
         window.rootViewController = mapVC
 
-        // Create and configure the map template
         let mapTemplate = createMapTemplate()
         self.mapTemplate = mapTemplate
 
         interfaceController.setRootTemplate(mapTemplate, animated: true, completion: nil)
-
-        // Start receiving navigation updates
         NavigationManager.shared.carPlayDelegate = self
         NavigationManager.shared.startUpdatingLocation()
     }
@@ -44,17 +38,13 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
         self.carWindow = nil
         self.mapTemplate = nil
         self.carPlayMapViewController = nil
-
         NavigationManager.shared.carPlayDelegate = nil
     }
-
-    // MARK: - Template Creation
 
     private func createMapTemplate() -> CPMapTemplate {
         let mapTemplate = CPMapTemplate()
         mapTemplate.mapDelegate = self
 
-        // Add navigation bar buttons
         let searchButton = CPBarButton(title: "Search") { [weak self] _ in
             self?.showSearchTemplate()
         }
@@ -66,7 +56,6 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
         mapTemplate.leadingNavigationBarButtons = [searchButton]
         mapTemplate.trailingNavigationBarButtons = [recentsButton]
 
-        // Add map buttons
         let zoomInButton = CPMapButton { [weak self] _ in
             self?.carPlayMapViewController?.zoomIn()
         }
@@ -83,7 +72,6 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
         centerButton.image = UIImage(systemName: "location.fill")
 
         mapTemplate.mapButtons = [zoomInButton, zoomOutButton, centerButton]
-
         return mapTemplate
     }
 
@@ -95,52 +83,36 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
 
     private func showRecentsTemplate() {
         let recents = NavigationManager.shared.recentDestinations
-
         let items = recents.map { destination -> CPListItem in
-            let item = CPListItem(
-                text: destination.name,
-                detailText: destination.address
-            )
+            let item = CPListItem(text: destination.name, detailText: destination.address)
             item.handler = { [weak self] _, completion in
                 self?.startNavigation(to: destination)
                 completion()
             }
             return item
         }
-
         let section = CPListSection(items: items)
         let listTemplate = CPListTemplate(title: "Recent Destinations", sections: [section])
-
         interfaceController?.pushTemplate(listTemplate, animated: true, completion: nil)
     }
 
     private func startNavigation(to destination: Destination) {
         interfaceController?.popToRootTemplate(animated: true, completion: nil)
-
         NavigationManager.shared.startNavigation(to: destination) { [weak self] result in
             switch result {
             case .success(let route):
                 self?.beginRouteGuidance(route: route)
-            case .failure(let error):
-                self?.showError(error)
+            case .failure:
+                self?.showError()
             }
         }
     }
 
     private func beginRouteGuidance(route: Route) {
-        guard let mapTemplate = mapTemplate else { return }
-
-        let trip = CPTrip(
-            origin: MKMapItem(placemark: MKPlacemark(coordinate: route.origin)),
-            destination: MKMapItem(placemark: MKPlacemark(coordinate: route.destination)),
-            routeChoices: [route.toCPRouteChoice()]
-        )
-
-        mapTemplate.startNavigationSession(for: trip)
         carPlayMapViewController?.showRoute(route)
     }
 
-    private func showError(_ error: Error) {
+    private func showError() {
         let alert = CPAlertTemplate(
             titleVariants: ["Navigation Error"],
             actions: [
@@ -153,10 +125,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
     }
 }
 
-// MARK: - CPMapTemplateDelegate
-
 extension CarPlaySceneDelegate: CPMapTemplateDelegate {
-
     func mapTemplate(_ mapTemplate: CPMapTemplate, panWith direction: CPMapTemplate.PanDirection) {
         carPlayMapViewController?.pan(direction: direction)
     }
@@ -166,50 +135,17 @@ extension CarPlaySceneDelegate: CPMapTemplateDelegate {
     }
 
     func mapTemplate(_ mapTemplate: CPMapTemplate, didEndPanGestureWithVelocity velocity: CGPoint) {
-        // Resume auto-centering after delay
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
             self?.carPlayMapViewController?.resumeAutoCenter()
         }
     }
-
-    func mapTemplate(
-        _ mapTemplate: CPMapTemplate,
-        selectedPreviewFor trip: CPTrip,
-        using routeChoice: CPRouteChoice
-    ) {
-        // Preview selected route
-        if let route = routeChoice.userInfo as? Route {
-            carPlayMapViewController?.previewRoute(route)
-        }
-    }
-
-    func mapTemplate(
-        _ mapTemplate: CPMapTemplate,
-        startedTrip trip: CPTrip,
-        using routeChoice: CPRouteChoice
-    ) {
-        if let route = routeChoice.userInfo as? Route {
-            NavigationManager.shared.activeRoute = route
-            carPlayMapViewController?.showRoute(route)
-        }
-    }
 }
 
-// MARK: - CPSearchTemplateDelegate
-
 extension CarPlaySceneDelegate: CPSearchTemplateDelegate {
-
-    func searchTemplate(
-        _ searchTemplate: CPSearchTemplate,
-        updatedSearchText searchText: String,
-        completionHandler: @escaping ([CPListItem]) -> Void
-    ) {
+    func searchTemplate(_ searchTemplate: CPSearchTemplate, updatedSearchText searchText: String, completionHandler: @escaping ([CPListItem]) -> Void) {
         NavigationManager.shared.search(query: searchText) { results in
             let items = results.map { result -> CPListItem in
-                let item = CPListItem(
-                    text: result.name,
-                    detailText: result.address
-                )
+                let item = CPListItem(text: result.name, detailText: result.address)
                 item.userInfo = result
                 return item
             }
@@ -217,37 +153,18 @@ extension CarPlaySceneDelegate: CPSearchTemplateDelegate {
         }
     }
 
-    func searchTemplate(
-        _ searchTemplate: CPSearchTemplate,
-        selectedResult item: CPListItem,
-        completionHandler: @escaping () -> Void
-    ) {
+    func searchTemplate(_ searchTemplate: CPSearchTemplate, selectedResult item: CPListItem, completionHandler: @escaping () -> Void) {
         if let destination = item.userInfo as? Destination {
             startNavigation(to: destination)
         }
         completionHandler()
     }
 
-    func searchTemplateSearchButtonPressed(_ searchTemplate: CPSearchTemplate) {
-        // Handle search button press
-    }
+    func searchTemplateSearchButtonPressed(_ searchTemplate: CPSearchTemplate) {}
 }
 
-// MARK: - CarPlayNavigationDelegate
-
 extension CarPlaySceneDelegate: CarPlayNavigationDelegate {
-
-    func didUpdateManeuver(_ maneuver: Maneuver) {
-        guard let mapTemplate = mapTemplate,
-              let session = mapTemplate.currentNavigationSession else { return }
-
-        let estimates = CPTravelEstimates(
-            distanceRemaining: Measurement(value: maneuver.distanceRemaining, unit: .meters),
-            timeRemaining: maneuver.timeRemaining
-        )
-
-        session.updateEstimates(estimates, for: mapTemplate.tripEstimateStyle)
-    }
+    func didUpdateManeuver(_ maneuver: Maneuver) {}
 
     func didApproachSpeedCamera(_ camera: SpeedCamera) {
         let alert = CPNavigationAlert(
@@ -258,12 +175,9 @@ extension CarPlaySceneDelegate: CarPlayNavigationDelegate {
             secondaryAction: nil,
             duration: 5
         )
-
         mapTemplate?.present(navigationAlert: alert, animated: true)
         carPlayMapViewController?.highlightSpeedCamera(camera)
     }
 
-    func didArriveAtDestination() {
-        mapTemplate?.currentNavigationSession?.finishTrip()
-    }
+    func didArriveAtDestination() {}
 }

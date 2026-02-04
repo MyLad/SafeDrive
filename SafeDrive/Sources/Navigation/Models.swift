@@ -1,6 +1,7 @@
 import CoreLocation
 import MapKit
 import CarPlay
+import MapLibre
 
 // MARK: - Destination
 
@@ -48,8 +49,8 @@ struct Route {
     let origin: CLLocationCoordinate2D
     let destination: CLLocationCoordinate2D
     let coordinates: [CLLocationCoordinate2D]
-    let distance: Double // meters
-    let duration: Double // seconds
+    let distance: Double
+    let duration: Double
     let maneuvers: [Maneuver]
 
     var boundingBox: MLNCoordinateBounds {
@@ -72,12 +73,8 @@ struct Route {
     }
 
     func toCPRouteChoice() -> CPRouteChoice {
-        let formatter = MeasurementFormatter()
-        formatter.unitStyle = .medium
-        formatter.unitOptions = .naturalScale
-
-        let distanceMeasurement = Measurement(value: distance, unit: UnitLength.meters)
-        let distanceString = formatter.string(from: distanceMeasurement)
+        let distanceKm = distance / 1000
+        let distanceString = distanceKm < 1 ? "\(Int(distance)) m" : String(format: "%.1f km", distanceKm)
 
         let durationMinutes = Int(duration / 60)
         let durationString = durationMinutes < 60
@@ -138,9 +135,9 @@ enum ManeuverType: String {
 struct SpeedCamera: Codable, Identifiable {
     let id: String
     let coordinate: CLLocationCoordinate2D
-    let speedLimit: Double // km/h
+    let speedLimit: Double
     let type: SpeedCameraType
-    let direction: Double? // heading in degrees
+    let direction: Double?
 
     enum CodingKeys: String, CodingKey {
         case id, latitude, longitude, speedLimit, type, direction
@@ -242,11 +239,4 @@ protocol PhoneNavigationDelegate: AnyObject {
     func didUpdateManeuver(_ maneuver: Maneuver)
     func didApproachSpeedCamera(_ camera: SpeedCamera)
     func didArriveAtDestination()
-}
-
-// MARK: - MapLibre Coordinate Bounds
-
-struct MLNCoordinateBounds {
-    let sw: CLLocationCoordinate2D
-    let ne: CLLocationCoordinate2D
 }
